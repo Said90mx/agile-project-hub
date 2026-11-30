@@ -36,6 +36,9 @@ export default function App() {
   const [delItem, setDelItem] = useState<string | null>(null);
   const [newProject, setNewProject] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
+  // V1.3: aviso al salir de Ajustes con cambios sin guardar
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void } | null>(null);
   const [saveOk, setSaveOk] = useState(true);
   const [importErrors, setImportErrors] = useState<{ name: string; errors: string[] } | null>(null);
   const [importPending, setImportPending] = useState<{ file: ExportFile; name: string } | null>(null);
@@ -98,6 +101,15 @@ export default function App() {
     setToast({ kind: 'ok', text: 'Importación aplicada.' });
   };
 
+  useEffect(() => { if (tab !== 'settings') setSettingsDirty(false); }, [tab]);
+  useEffect(() => {
+    if (!(tab === 'settings' && settingsDirty)) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [tab, settingsDirty]);
+  const guard = (go: () => void) => { if (tab === 'settings' && settingsDirty) setLeaveAsk({ go }); else go(); };
+
   const today = todayStr();
   const items = project ? state.items.filter((i) => i.projectId === project.id) : [];
   const sprints = project ? state.sprints.filter((s) => s.projectId === project.id) : [];
@@ -111,7 +123,7 @@ export default function App() {
           {state.projects.length > 0 && (
             <>
               <label htmlFor="project-select" className="sr-only">Proyecto</label>
-              <select id="project-select" value={project?.id} onChange={(e) => { setProjectId(e.target.value); setTab('dashboard'); }}>
+              <select id="project-select" value={project?.id} onChange={(e) => { const v = e.target.value; guard(() => { setProjectId(v); setTab('dashboard'); }); }}>
                 {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </>
@@ -133,7 +145,7 @@ export default function App() {
         <>
           <nav className="tabs" aria-label="Secciones">
             {TABS.map((t) => (
-              <button key={t.id} className={'tab' + (tab === t.id ? ' active' : '')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>{t.label}</button>
+              <button key={t.id} className={'tab' + (tab === t.id ? ' active' : '')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => guard(() => setTab(t.id))}>{t.label}</button>
             ))}
           </nav>
           <main className="content" id="main" tabIndex={-1}>
@@ -145,7 +157,7 @@ export default function App() {
             {tab === 'backlog' && <Backlog project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} newItem={() => setItemModal('new')} />}
             {tab === 'board' && <Board key={project.id} project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} />}
             {tab === 'sprints' && <Sprints key={project.id} project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} />}
-            {tab === 'settings' && <Settings key={project.id} project={project} state={state} act={act} onDeleted={() => { setProjectId(''); setTab('dashboard'); }} onReset={() => setResetAsk(true)} />}
+            {tab === 'settings' && <Settings key={project.id} project={project} state={state} act={act} onDeleted={() => { setProjectId(''); setTab('dashboard'); }} onReset={() => setResetAsk(true)} onDirtyChange={setSettingsDirty} />}
           </main>
         </>
       )}
@@ -186,6 +198,11 @@ export default function App() {
       {delItem && <Confirm title="Eliminar actividad" message="¿Eliminar esta actividad del Product Backlog? No se puede deshacer." confirmLabel="Eliminar"
         onCancel={() => setDelItem(null)} onConfirm={() => { act((s) => deleteItem(s, delItem), 'Actividad eliminada.'); setDelItem(null); setItemModal(null); }} />}
       {newProject && <ProjectModal act={act} onClose={() => setNewProject(false)} onCreated={(id) => { setProjectId(id); setTab('dashboard'); }} />}
+      {leaveAsk && (
+        <Confirm title="Cambios sin guardar" tone="primary" confirmLabel="Descartar cambios y salir"
+          message="Tienes cambios sin guardar en la configuración del proyecto. Si sales ahora, se perderán."
+          onCancel={() => setLeaveAsk(null)} onConfirm={() => { const g = leaveAsk.go; setLeaveAsk(null); setSettingsDirty(false); g(); }} />
+      )}
       {resetAsk && (
         <Confirm title="Restaurar datos de demostración" confirmLabel="Restaurar datos de demostración"
           message="Se reemplazarán TODOS los datos actuales por los datos ficticios de demostración. Esta acción no se puede deshacer."

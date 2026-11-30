@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppState, DodItem, Errors, Project, Result } from '../domain/types';
 import type { DodImpact } from '../domain/ops';
 import { deleteProject, dodImpact, uid, updateProject } from '../domain/ops';
@@ -6,7 +6,7 @@ import { Confirm, Field } from '../components/ui';
 
 type Act = (fn: (s: AppState) => Result, okMsg?: string) => Result;
 
-export function Settings({ project, state, act, onDeleted, onReset }: { project: Project; state: AppState; act: Act; onDeleted: () => void; onReset: () => void }) {
+export function Settings({ project, state, act, onDeleted, onReset, onDirtyChange }: { project: Project; state: AppState; act: Act; onDeleted: () => void; onReset: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const [name, setName] = useState(project.name);
   const [goal, setGoal] = useState(project.productGoal);
   const [description, setDescription] = useState(project.description);
@@ -17,6 +17,9 @@ export function Settings({ project, state, act, onDeleted, onReset }: { project:
   const [delError, setDelError] = useState('');
   const [impact, setImpact] = useState<DodImpact | null>(null);
 
+  const dirty = name !== project.name || goal !== project.productGoal || description !== project.description ||
+    wip !== String(project.wipLimit) || JSON.stringify(dod) !== JSON.stringify(project.dod);
+  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   const input = () => ({
     name, description, productGoal: goal, wipLimit: wip.trim() === '' ? NaN : Number(wip), dod,
   });
@@ -48,6 +51,7 @@ export function Settings({ project, state, act, onDeleted, onReset }: { project:
     <div className="stack">
       <form className="card" onSubmit={(e) => save(e)} noValidate>
         <h3>Datos del proyecto</h3>
+        {dirty && <p className="small" role="status" data-testid="dirty-hint">Hay cambios sin guardar.</p>}
         <Field label="Nombre *" htmlFor="st-name" error={errors.name}><input id="st-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Product Goal *" htmlFor="st-goal" error={errors.productGoal}><input id="st-goal" value={goal} onChange={(e) => setGoal(e.target.value)} /></Field>
         <Field label="Descripción" htmlFor="st-desc" error={errors.description}><textarea id="st-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>

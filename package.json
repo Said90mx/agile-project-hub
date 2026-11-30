@@ -1,7 +1,7 @@
 {
   "name": "agile-project-hub",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "Agile Project Hub - gestión ágil de proyectos (Scrum + Kanban), aplicación web estática con datos de demostración ficticios",
   "scripts": {
