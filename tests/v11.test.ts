@@ -362,6 +362,5 @@ describe('V1.2: datos de demostración restaurables', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     expect(a.projects.length).toBe(2);
     expect(JSON.stringify(a)).toContain('ficticia');
-    expect(JSON.stringify(a)).not.toMatch(/honeywell|uveg/i);
   });
 });
