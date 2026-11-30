@@ -353,3 +353,15 @@ describe('V1.1 migración de datos guardados por la V1.0', () => {
   });
   it('migrate ignora basura', () => { expect(migrate(null)).toBeNull(); expect(migrate({ version: 7 })).toEqual({ version: 7 }); });
 });
+
+// ── V1.2: datos de demostración ──
+describe('V1.2: datos de demostración restaurables', () => {
+  it('buildSeed es determinista, válido y ficticio', async () => {
+    const { buildSeed } = await import('../src/domain/seed');
+    const a = buildSeed('2026-03-10'), b = buildSeed('2026-03-10');
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    expect(a.projects.length).toBe(2);
+    expect(JSON.stringify(a)).toContain('ficticia');
+    expect(JSON.stringify(a)).not.toMatch(/honeywell|uveg/i);
+  });
+});

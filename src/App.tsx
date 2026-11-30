@@ -145,7 +145,7 @@ export default function App() {
             {tab === 'backlog' && <Backlog project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} newItem={() => setItemModal('new')} />}
             {tab === 'board' && <Board key={project.id} project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} />}
             {tab === 'sprints' && <Sprints key={project.id} project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} />}
-            {tab === 'settings' && <Settings key={project.id} project={project} state={state} act={act} onDeleted={() => { setProjectId(''); setTab('dashboard'); }} />}
+            {tab === 'settings' && <Settings key={project.id} project={project} state={state} act={act} onDeleted={() => { setProjectId(''); setTab('dashboard'); }} onReset={() => setResetAsk(true)} />}
           </main>
         </>
       )}
@@ -157,7 +157,7 @@ export default function App() {
           <button className="link" onClick={exportProject} disabled={!project}>Exportar proyecto (JSON)</button>
           <button className="link" onClick={() => fileRef.current?.click()}>Importar JSON…</button>
           <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Archivo JSON a importar" tabIndex={-1} onChange={onPickFile} />
-          <button className="link" onClick={() => setResetAsk(true)}>Restablecer datos de demostración</button>
+          <button className="link" onClick={() => setResetAsk(true)}>Restaurar datos de demostración</button>
         </span>
       </footer>
 
@@ -186,8 +186,14 @@ export default function App() {
       {delItem && <Confirm title="Eliminar actividad" message="¿Eliminar esta actividad del Product Backlog? No se puede deshacer." confirmLabel="Eliminar"
         onCancel={() => setDelItem(null)} onConfirm={() => { act((s) => deleteItem(s, delItem), 'Actividad eliminada.'); setDelItem(null); setItemModal(null); }} />}
       {newProject && <ProjectModal act={act} onClose={() => setNewProject(false)} onCreated={(id) => { setProjectId(id); setTab('dashboard'); }} />}
-      {resetAsk && <Confirm title="Restablecer demostración" message="Se reemplazarán todos los datos actuales por los de demostración." confirmLabel="Restablecer"
-        onCancel={() => setResetAsk(false)} onConfirm={() => { setState(buildSeed(todayStr())); setProjectId(''); setResetAsk(false); setToast({ kind: 'ok', text: 'Datos de demostración restablecidos.' }); }} />}
+      {resetAsk && (
+        <Confirm title="Restaurar datos de demostración" confirmLabel="Restaurar datos de demostración"
+          message="Se reemplazarán TODOS los datos actuales por los datos ficticios de demostración. Esta acción no se puede deshacer."
+          onCancel={() => setResetAsk(false)}
+          onConfirm={() => { setState(buildSeed(todayStr())); setProjectId(''); setTab('dashboard'); setResetAsk(false); setToast({ kind: 'ok', text: 'Datos de demostración restaurados.' }); }}>
+          <p className="small" data-testid="reset-counts">Datos que se perderán: {state.projects.length} proyecto(s), {state.items.length} actividad(es), {state.sprints.length} sprint(s). Si quieres conservarlos, exporta antes un JSON.</p>
+        </Confirm>
+      )}
     </div>
   );
 }

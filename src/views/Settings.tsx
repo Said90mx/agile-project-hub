@@ -6,7 +6,7 @@ import { Confirm, Field } from '../components/ui';
 
 type Act = (fn: (s: AppState) => Result, okMsg?: string) => Result;
 
-export function Settings({ project, state, act, onDeleted }: { project: Project; state: AppState; act: Act; onDeleted: () => void }) {
+export function Settings({ project, state, act, onDeleted, onReset }: { project: Project; state: AppState; act: Act; onDeleted: () => void; onReset: () => void }) {
   const [name, setName] = useState(project.name);
   const [goal, setGoal] = useState(project.productGoal);
   const [description, setDescription] = useState(project.description);
@@ -75,6 +75,11 @@ export function Settings({ project, state, act, onDeleted }: { project: Project;
         <p className="muted">Solo se pueden eliminar proyectos que no tengan actividades asociadas.</p>
         {delError && <p className="form-error" role="alert">{delError}</p>}
         <button className="btn danger" onClick={() => { setDelError(''); setConfirm(true); }}>Eliminar proyecto</button>
+      </section>
+      <section className="card">
+        <h3>Datos de demostración</h3>
+        <p className="muted">Reemplaza todos los datos actuales por los datos ficticios de demostración. Se pide confirmación antes de aplicar.</p>
+        <button type="button" className="btn" onClick={onReset}>Restaurar datos de demostración</button>
       </section>
       {impact && (
         <Confirm title="Este cambio de DoD afecta actividades terminadas" tone="primary" confirmLabel="Aplicar y marcar para revisión"
