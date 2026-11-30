@@ -38,6 +38,27 @@ export interface PointsChange {
   reason: string;
 }
 
+export type ChangeField = 'status' | 'priority' | 'sprint';
+/** V1.1: historial de cambios de estado, prioridad y asignación a sprint. */
+export interface ChangeEntry {
+  at: string; // ISO
+  field: ChangeField;
+  from: string | null;
+  to: string | null;
+  note: string;
+}
+
+export interface DodEvidenceCriterion { id: string; text: string; checked: boolean }
+/** V1.1: evidencia de los criterios de DoD vigentes en un momento dado (cierre o revisión). */
+export interface DodEvidence {
+  at: string;
+  kind: 'closed' | 'review-compliant' | 'review-reopened';
+  criteria: DodEvidenceCriterion[];
+  note: string;
+}
+/** V1.1: una actividad Done afectada por un cambio de DoD queda pendiente de revisión explícita. */
+export interface DodReview { since: string; needsCheck: string[]; summary: string }
+
 export interface BacklogItem {
   id: string;
   projectId: string;
@@ -50,6 +71,9 @@ export interface BacklogItem {
   dueDate: string | null; // YYYY-MM-DD
   dodChecked: string[]; // ids de DodItem cumplidos
   pointsHistory: PointsChange[];
+  history: ChangeEntry[];
+  dodEvidence: DodEvidence[];
+  dodReview: DodReview | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -62,10 +86,11 @@ export interface Sprint {
   startDate: string;
   endDate: string;
   state: SprintState;
+  closedAt: string | null; // ISO, registrado por la app al cerrar (V1.1)
 }
 
 export interface AppState {
-  version: 1;
+  version: 2;
   projects: Project[];
   items: BacklogItem[];
   sprints: Sprint[];

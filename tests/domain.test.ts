@@ -222,7 +222,9 @@ describe('A08 sprints', () => {
     s = ok(toggleDod(s, s.items[0].id, s.projects[0].dod[0].id));
     s = ok(toggleDod(s, s.items[0].id, s.projects[0].dod[1].id));
     s = ok(moveItem(s, s.items[0].id, 'done'));
-    s = ok(closeSprint(s, sid));
+    // V1.1 (cambio funcional justificado): con pendientes, el cierre exige confirmación explícita.
+    expect(closeSprint(s, sid).ok).toBe(false);
+    s = ok(closeSprint(s, sid, true));
     expect(s.items[0]).toMatchObject({ status: 'done', sprintId: sid });
     expect(s.items[1]).toMatchObject({ status: 'todo', sprintId: null });
   });

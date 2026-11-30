@@ -58,6 +58,7 @@ export function Board({ project, items, sprints, today, act, openItem }: {
                         <span className="sp" title="Story points">{i.storyPoints ?? '?'} pts</span>
                         {project.dod.length > 0 && <span className="muted small" title="Definition of Done">DoD {i.dodChecked.length}/{project.dod.length}</span>}
                         {od > 0 && <span className="badge late">{od} d de atraso</span>}
+                        {i.dodReview && <span className="badge review" title="La DoD cambió tras cerrarla">Revisar DoD</span>}
                       </div>
                       <div className="task-actions">
                         <button className="icon-btn" disabled={idx === 0} aria-label={`Mover «${i.title}» a ${STATUS_LABEL[STATUSES[idx - 1] ?? 'todo']}`} onClick={() => move(i.id, STATUSES[idx - 1])}>◀</button>

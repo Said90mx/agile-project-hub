@@ -25,9 +25,9 @@ export function buildSeed(today: string): AppState {
     productGoal: 'Validar si compartir pronósticos con proveedores reduce tiempos de respuesta.',
     wipLimit: 2, dod: [{ id: 'dod2-1', text: 'Validado con un proveedor piloto' }], createdAt: at,
   };
-  const s1: Sprint = { id: 'sp-1', projectId: project.id, name: 'Sprint 1 — Diagnóstico', goal: 'Entender el proceso actual y priorizar datos clave.', startDate: addDays(today, -23), endDate: addDays(today, -10), state: 'closed' };
-  const s2: Sprint = { id: 'sp-2', projectId: project.id, name: 'Sprint 2 — Tablero base', goal: 'Tener un tablero de inventario y cobertura utilizable por Planeación.', startDate: addDays(today, -6), endDate: addDays(today, 7), state: 'active' };
-  const s3: Sprint = { id: 'sp-3', projectId: project.id, name: 'Sprint 3 — Alertas', goal: 'Alertar faltantes con anticipación suficiente.', startDate: addDays(today, 8), endDate: addDays(today, 21), state: 'planned' };
+  const s1: Sprint = { id: 'sp-1', projectId: project.id, name: 'Sprint 1 — Diagnóstico', goal: 'Entender el proceso actual y priorizar datos clave.', startDate: addDays(today, -23), endDate: addDays(today, -10), state: 'closed', closedAt: null };
+  const s2: Sprint = { id: 'sp-2', projectId: project.id, name: 'Sprint 2 — Tablero base', goal: 'Tener un tablero de inventario y cobertura utilizable por Planeación.', startDate: addDays(today, -6), endDate: addDays(today, 7), state: 'active', closedAt: null };
+  const s3: Sprint = { id: 'sp-3', projectId: project.id, name: 'Sprint 3 — Alertas', goal: 'Alertar faltantes con anticipación suficiente.', startDate: addDays(today, 8), endDate: addDays(today, 21), state: 'planned', closedAt: null };
 
   const mk = (
     n: number, title: string, priority: Priority, status: Status, sp: number | null, sprintId: string | null,
@@ -36,6 +36,7 @@ export function buildSeed(today: string): AppState {
     id: `it-${n}`, projectId: project.id, title, description, priority, status, storyPoints: sp, sprintId,
     dueDate: due === null ? null : addDays(today, due), dodChecked: checked,
     pointsHistory: history.length || sp === null ? history : [{ at, from: null, to: sp, reason: 'Estimación inicial' }],
+    history: [], dodEvidence: [], dodReview: null,
     createdAt: at, updatedAt: at,
   });
   const all = ['dod-1', 'dod-2', 'dod-3'];
@@ -59,5 +60,5 @@ export function buildSeed(today: string): AppState {
     { ...mk(21, 'Entrevistar a un proveedor piloto', 'must', 'todo', 3, null, 4), projectId: project2.id },
     { ...mk(22, 'Prototipo de pronóstico compartido', 'should', 'todo', 5, null, null), projectId: project2.id },
   ];
-  return { version: 1, projects: [project, project2], items: [...items, ...items2], sprints: [s1, s2, s3] };
+  return { version: 2, projects: [project, project2], items: [...items, ...items2], sprints: [s1, s2, s3] };
 }

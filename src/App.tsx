@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { AppState, Result } from './domain/types';
 import { loadState, saveState } from './domain/storage';
 import { buildSeed } from './domain/seed';
 import { todayStr, formatDate } from './domain/dates';
-import { Confirm } from './components/ui';
+import { Confirm, Modal } from './components/ui';
+import { applyImport, buildExport, summarizeImport, validateImport, type ExportFile } from './domain/exchange';
 import { ItemModal } from './components/ItemModal';
 import { ProjectModal } from './components/ProjectModal';
 import { deleteItem } from './domain/ops';
@@ -35,6 +37,9 @@ export default function App() {
   const [newProject, setNewProject] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
   const [saveOk, setSaveOk] = useState(true);
+  const [importErrors, setImportErrors] = useState<{ name: string; errors: string[] } | null>(null);
+  const [importPending, setImportPending] = useState<{ file: ExportFile; name: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setSaveOk(saveState(state)); }, [state]);
   const project = state.projects.find((p) => p.id === projectId) ?? state.projects[0];
@@ -52,11 +57,46 @@ export default function App() {
     if (r.ok) {
       if (r.state !== state) setState(r.state);
       if (okMsg) setToast({ kind: 'ok', text: okMsg });
-    } else if (r.errors._) {
+    } else if (r.errors._ && !r.errors.dodImpact) { // dodImpact abre su propio diálogo de confirmación
       setToast({ kind: 'error', text: r.errors._ });
     }
     return r;
   }, [state]);
+
+  const download = (file: ExportFile, name: string) => {
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const stamp = () => todayStr();
+  const exportAll = () => { download(buildExport(state), `agile-project-hub_todo_${stamp()}.json`); setToast({ kind: 'ok', text: 'Exportación completa generada.' }); };
+  const exportProject = () => {
+    if (!project) return;
+    const slug = project.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'proyecto';
+    download(buildExport(state, project.id), `agile-project-hub_${slug}_${stamp()}.json`);
+    setToast({ kind: 'ok', text: `Proyecto «${project.name}» exportado.` });
+  };
+  const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    let text = '';
+    try { text = await f.text(); } catch { setImportErrors({ name: f.name, errors: ['No se pudo leer el archivo.'] }); return; }
+    const check = validateImport(text, state);
+    if (!check.ok) setImportErrors({ name: f.name, errors: check.errors });
+    else setImportPending({ file: check.file, name: f.name });
+  };
+  const confirmImport = () => {
+    if (!importPending) return;
+    const next = applyImport(state, importPending.file);
+    setState(next);
+    setProjectId(importPending.file.data.projects[0]?.id ?? '');
+    setTab('dashboard');
+    setImportPending(null);
+    setToast({ kind: 'ok', text: 'Importación aplicada.' });
+  };
 
   const today = todayStr();
   const items = project ? state.items.filter((i) => i.projectId === project.id) : [];
@@ -96,7 +136,7 @@ export default function App() {
               <button key={t.id} className={'tab' + (tab === t.id ? ' active' : '')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>{t.label}</button>
             ))}
           </nav>
-          <main className="content">
+          <main className="content" id="main" tabIndex={-1}>
             <div className="page-head">
               <h1>{project.name}</h1>
               <p className="muted">{project.description} <span className="small">· Hoy: {formatDate(today)}</span></p>
@@ -105,19 +145,43 @@ export default function App() {
             {tab === 'backlog' && <Backlog project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} newItem={() => setItemModal('new')} />}
             {tab === 'board' && <Board key={project.id} project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} />}
             {tab === 'sprints' && <Sprints key={project.id} project={project} items={items} sprints={sprints} today={today} act={act} openItem={setItemModal} />}
-            {tab === 'settings' && <Settings key={project.id} project={project} act={act} onDeleted={() => { setProjectId(''); setTab('dashboard'); }} />}
+            {tab === 'settings' && <Settings key={project.id} project={project} state={state} act={act} onDeleted={() => { setProjectId(''); setTab('dashboard'); }} />}
           </main>
         </>
       )}
 
       <footer className="footer">
         <span>Datos ficticios de demostración · se guardan solo en este navegador (localStorage).</span>
-        <button className="link" onClick={() => setResetAsk(true)}>Restablecer datos de demostración</button>
+        <span className="footer-actions">
+          <button className="link" onClick={exportAll}>Exportar todo (JSON)</button>
+          <button className="link" onClick={exportProject} disabled={!project}>Exportar proyecto (JSON)</button>
+          <button className="link" onClick={() => fileRef.current?.click()}>Importar JSON…</button>
+          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Archivo JSON a importar" tabIndex={-1} onChange={onPickFile} />
+          <button className="link" onClick={() => setResetAsk(true)}>Restablecer datos de demostración</button>
+        </span>
       </footer>
 
-      {toast && <div className={'toast ' + toast.kind} role={toast.kind === 'error' ? 'alert' : 'status'}>{toast.text}</div>}
+      {toast && createPortal(<div className={'toast ' + toast.kind} role={toast.kind === 'error' ? 'alert' : 'status'}>{toast.text}</div>, document.body)}
+      {importErrors && (
+        <Modal title="No se puede importar el archivo" onClose={() => setImportErrors(null)}>
+          <p>«{importErrors.name}» no pasó la validación. <strong>No se modificó ningún dato.</strong></p>
+          <ul className="small import-errors" aria-label="Errores de validación">{importErrors.errors.map((e, k) => <li key={k}>{e}</li>)}</ul>
+          <div className="actions"><button className="btn primary" onClick={() => setImportErrors(null)} data-autofocus>Entendido</button></div>
+        </Modal>
+      )}
+      {importPending && (() => {
+        const sum = summarizeImport(importPending.file, state);
+        return (
+          <Confirm title="Confirmar importación" tone="primary" confirmLabel="Importar y reemplazar" onCancel={() => setImportPending(null)} onConfirm={confirmImport}
+            message={sum.replacesAll
+              ? `El archivo «${importPending.name}» es válido. Se REEMPLAZARÁN todos los datos actuales (${state.projects.length} proyecto(s), ${state.items.length} actividad(es)) por ${sum.projects} proyecto(s), ${sum.items} actividad(es) y ${sum.sprints} sprint(s).`
+              : `El archivo «${importPending.name}» es válido (${sum.projects} proyecto(s), ${sum.items} actividad(es), ${sum.sprints} sprint(s)). ${sum.replacing.length ? `Reemplazará el contenido actual de: ${sum.replacing.map((n) => `«${n}»`).join(', ')}.` : 'Se agregará como proyecto nuevo.'}`}>
+            <p className="muted small">Esta acción no se puede deshacer; considera exportar primero.</p>
+          </Confirm>
+        );
+      })()}
       {project && itemModal && (itemModal === 'new' || editing) && (
-        <ItemModal key={itemModal} project={project} item={editing} act={act} onClose={() => setItemModal(null)} onDelete={editing ? () => setDelItem(editing.id) : undefined} />
+        <ItemModal key={itemModal} project={project} item={editing} sprints={sprints} act={act} onClose={() => setItemModal(null)} onDelete={editing ? () => setDelItem(editing.id) : undefined} />
       )}
       {delItem && <Confirm title="Eliminar actividad" message="¿Eliminar esta actividad del Product Backlog? No se puede deshacer." confirmLabel="Eliminar"
         onCancel={() => setDelItem(null)} onConfirm={() => { act((s) => deleteItem(s, delItem), 'Actividad eliminada.'); setDelItem(null); setItemModal(null); }} />}

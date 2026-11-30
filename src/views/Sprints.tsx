@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { AppState, BacklogItem, Errors, Project, Result, Sprint } from '../domain/types';
 import { STATUS_LABEL } from '../domain/types';
 import { addDays, formatDate } from '../domain/dates';
-import { assignToSprint, closeSprint, createSprint, deleteSprint, startSprint, updateSprint } from '../domain/ops';
+import { assignToSprint, closeSprint, createSprint, deleteSprint, sprintPendingItems, startSprint, updateSprint } from '../domain/ops';
 import { Confirm, Field, Modal, PriorityBadge, ProgressBar } from '../components/ui';
 import { timingText } from './Dashboard';
 
@@ -48,6 +48,7 @@ export function Sprints({ project, items, sprints, today, act, openItem }: {
 }) {
   const [edit, setEdit] = useState<Sprint | 'new' | null>(null);
   const [del, setDel] = useState<Sprint | null>(null);
+  const [closing, setClosing] = useState<Sprint | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const sorted = [...sprints].sort((a, b) => b.startDate.localeCompare(a.startDate));
   const candidates = items.filter((i) => !i.sprintId && i.status !== 'done' && i.priority !== 'wont');
@@ -81,7 +82,7 @@ export function Sprints({ project, items, sprints, today, act, openItem }: {
             <ProgressBar value={pct} label={`Avance de ${s.name}`} />
             <div className="actions start">
               {s.state === 'planned' && <button className="btn primary" onClick={() => act((st) => startSprint(st, s.id), 'Sprint iniciado.')}>Iniciar sprint</button>}
-              {s.state === 'active' && <button className="btn" onClick={() => act((st) => closeSprint(st, s.id), 'Sprint cerrado. Lo pendiente volvió al backlog.')}>Cerrar sprint</button>}
+              {s.state === 'active' && <button className="btn" onClick={() => setClosing(s)}>Cerrar sprint</button>}
               {s.state !== 'closed' && <button className="btn" onClick={() => setEdit(s)}>Editar</button>}
               {s.state === 'planned' && <button className="btn danger ghost" onClick={() => setDel(s)}>Eliminar</button>}
               <button className="btn ghost" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.id)}>{isOpen ? 'Ocultar actividades' : 'Ver / seleccionar actividades'}</button>
@@ -125,6 +126,25 @@ export function Sprints({ project, items, sprints, today, act, openItem }: {
         );
       })}
       {edit && <SprintModal project={project} sprint={edit === 'new' ? null : edit} today={today} sprints={sprints.filter((x) => edit === 'new' || x.id !== edit.id)} act={act} onClose={() => setEdit(null)} />}
+      {closing && (() => {
+        const pend = sprintPendingItems({ version: 2, projects: [], items, sprints }, closing.id);
+        return (
+          <Confirm title={`Cerrar ${closing.name}`} tone="primary" confirmLabel={pend.length ? 'Cerrar y devolver al backlog' : 'Cerrar sprint'}
+            message={pend.length
+              ? `Hay ${pend.length} actividad(es) sin terminar. Al cerrar el sprint regresarán al Product Backlog en estado To Do. Revisa la lista y confirma.`
+              : 'Todas las actividades del sprint están terminadas. ¿Cerrar el sprint?'}
+            onCancel={() => setClosing(null)}
+            onConfirm={() => { act((st) => closeSprint(st, closing.id, true), pend.length ? 'Sprint cerrado. Las actividades pendientes regresaron al Product Backlog.' : 'Sprint cerrado.'); setClosing(null); }}>
+            {pend.length > 0 && (
+              <ul className="list pending-list" aria-label="Actividades pendientes que regresan al backlog">
+                {pend.map((i) => (
+                  <li key={i.id}><span>{i.title}</span><PriorityBadge p={i.priority} /><span className="sp">{i.storyPoints} pts</span><span className={'status st-' + i.status}>{STATUS_LABEL[i.status]}</span></li>
+                ))}
+              </ul>
+            )}
+          </Confirm>
+        );
+      })()}
       {del && <Confirm title="Eliminar sprint" message={`¿Eliminar «${del.name}»? Sus actividades regresarán al Product Backlog.`} confirmLabel="Eliminar"
         onCancel={() => setDel(null)} onConfirm={() => { act((st) => deleteSprint(st, del.id), 'Sprint eliminado.'); setDel(null); }} />}
     </div>

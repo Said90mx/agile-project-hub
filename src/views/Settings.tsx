@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { AppState, DodItem, Errors, Project, Result } from '../domain/types';
-import { deleteProject, uid, updateProject } from '../domain/ops';
+import type { DodImpact } from '../domain/ops';
+import { deleteProject, dodImpact, uid, updateProject } from '../domain/ops';
 import { Confirm, Field } from '../components/ui';
 
 type Act = (fn: (s: AppState) => Result, okMsg?: string) => Result;
 
-export function Settings({ project, act, onDeleted }: { project: Project; act: Act; onDeleted: () => void }) {
+export function Settings({ project, state, act, onDeleted }: { project: Project; state: AppState; act: Act; onDeleted: () => void }) {
   const [name, setName] = useState(project.name);
   const [goal, setGoal] = useState(project.productGoal);
   const [description, setDescription] = useState(project.description);
@@ -14,12 +15,26 @@ export function Settings({ project, act, onDeleted }: { project: Project; act: A
   const [errors, setErrors] = useState<Errors>({});
   const [confirm, setConfirm] = useState(false);
   const [delError, setDelError] = useState('');
+  const [impact, setImpact] = useState<DodImpact | null>(null);
 
-  const save = (e: React.FormEvent) => {
+  const input = () => ({
+    name, description, productGoal: goal, wipLimit: wip.trim() === '' ? NaN : Number(wip), dod,
+  });
+  const save = (e: React.FormEvent, confirmDodImpact = false) => {
     e.preventDefault();
-    const r = act((s) => updateProject(s, project.id, {
-      name, description, productGoal: goal, wipLimit: wip.trim() === '' ? NaN : Number(wip), dod,
-    }), 'Proyecto actualizado.');
+    const r = act((s) => updateProject(s, project.id, input(), { confirmDodImpact }), 'Proyecto actualizado.');
+    if (!r.ok && r.errors.dodImpact) {
+      // V1.1: el cambio afecta actividades Done; se pide confirmación explícita antes de aplicarlo.
+      setImpact(dodImpact(state, project.id, dod));
+      setErrors({});
+      return;
+    }
+    setErrors(r.ok ? {} : r.errors);
+  };
+  const confirmImpact = () => {
+    setImpact(null);
+    const r = act((s) => updateProject(s, project.id, input(), { confirmDodImpact: true }),
+      'Definition of Done actualizada. Las actividades afectadas quedaron pendientes de revisión.');
     setErrors(r.ok ? {} : r.errors);
   };
 
@@ -31,7 +46,7 @@ export function Settings({ project, act, onDeleted }: { project: Project; act: A
 
   return (
     <div className="stack">
-      <form className="card" onSubmit={save} noValidate>
+      <form className="card" onSubmit={(e) => save(e)} noValidate>
         <h3>Datos del proyecto</h3>
         <Field label="Nombre *" htmlFor="st-name" error={errors.name}><input id="st-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Product Goal *" htmlFor="st-goal" error={errors.productGoal}><input id="st-goal" value={goal} onChange={(e) => setGoal(e.target.value)} /></Field>
@@ -61,6 +76,20 @@ export function Settings({ project, act, onDeleted }: { project: Project; act: A
         {delError && <p className="form-error" role="alert">{delError}</p>}
         <button className="btn danger" onClick={() => { setDelError(''); setConfirm(true); }}>Eliminar proyecto</button>
       </section>
+      {impact && (
+        <Confirm title="Este cambio de DoD afecta actividades terminadas" tone="primary" confirmLabel="Aplicar y marcar para revisión"
+          message={`${impact.affected.length} actividad(es) en Done no cumplirían la nueva Definition of Done. No se reabrirán: quedarán marcadas «Revisión de DoD pendiente» y conservarán la evidencia de los criterios vigentes al cerrarse. Podrás confirmarlas o reabrirlas explícitamente.`}
+          onCancel={() => setImpact(null)} onConfirm={confirmImpact}>
+          <h4>Cambios en los criterios</h4>
+          <ul className="small">
+            {impact.added.map((d) => <li key={d.id}>Nuevo: «{d.text}»</li>)}
+            {impact.modified.map((m) => <li key={m.after.id}>Modificado: «{m.before.text}» → «{m.after.text}»</li>)}
+            {impact.removed.map((d) => <li key={d.id}>Eliminado: «{d.text}»</li>)}
+          </ul>
+          <h4>Actividades afectadas</h4>
+          <ul className="small" aria-label="Actividades terminadas afectadas">{impact.affected.map((i) => <li key={i.id}>{i.title}</li>)}</ul>
+        </Confirm>
+      )}
       {confirm && <Confirm title="Eliminar proyecto" message={`¿Eliminar «${project.name}»? Esta acción no se puede deshacer.`} confirmLabel="Eliminar proyecto" onCancel={() => setConfirm(false)} onConfirm={remove} />}
     </div>
   );

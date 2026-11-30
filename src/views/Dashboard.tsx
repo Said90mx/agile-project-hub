@@ -3,6 +3,7 @@ import { PRIORITIES, PRIORITY_LABEL } from '../domain/types';
 import { itemDaysOverdue, projectMetrics, sprintTiming } from '../domain/metrics';
 import { formatDate } from '../domain/dates';
 import { PriorityBadge, ProgressBar } from '../components/ui';
+import { Burndown } from '../components/Burndown';
 
 export function timingText(s: Sprint, today: string): string {
   const t = sprintTiming(s, today);
@@ -24,6 +25,7 @@ export function Dashboard({ project, items, sprints, today, openItem }: {
   const apPct = ap === 0 ? 0 : Math.round((apDone / ap) * 100);
   const overdue = items.filter((i) => itemDaysOverdue(i, sprints, today) > 0)
     .sort((a, b) => itemDaysOverdue(b, sprints, today) - itemDaysOverdue(a, sprints, today));
+  const reviewPending = items.filter((i) => i.dodReview && i.status === 'done');
   const maxPrio = Math.max(1, ...PRIORITIES.map((p) => m.byPriority[p].count));
 
   return (
@@ -76,6 +78,21 @@ export function Dashboard({ project, items, sprints, today, openItem }: {
           {m.wontCount > 0 && <p className="muted small">Won't Have queda fuera del cálculo de avance.</p>}
         </section>
       </div>
+
+      {active && (
+        <section className="card" aria-label="Burndown del sprint activo">
+          <h3>Burndown · {active.name}</h3>
+          <Burndown sprint={active} items={items} today={today} />
+        </section>
+      )}
+
+      {reviewPending.length > 0 && (
+        <section className="card review-card" aria-label="Actividades con revisión de DoD pendiente">
+          <h3>⚠ Revisión de DoD pendiente ({reviewPending.length})</h3>
+          <p className="muted small">La DoD cambió después de cerrar estas actividades. Siguen en Done hasta que alguien las revise explícitamente.</p>
+          <ul className="list">{reviewPending.map((i) => <li key={i.id}><button className="link" onClick={() => openItem(i.id)}>{i.title}</button></li>)}</ul>
+        </section>
+      )}
 
       <section className="card">
         <h3>Actividades atrasadas</h3>

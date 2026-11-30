@@ -3,7 +3,9 @@ import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 
 const BASE = process.argv[2] ?? 'http://localhost:4173/';
-const OUT = 'docs/evidencia';
+// V1.1: las evidencias de la V1.0 (docs/evidencia, docs/resultados-e2e.json) NO se tocan; esta corrida escribe en rutas V1.1.
+const OUT = process.env.EVID_DIR ?? 'docs/evidencia-v1.1/regresion';
+const RESULT = process.env.RESULT_FILE ?? 'docs/resultados-e2e-v1.1-regresion.json';
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];
 const consoleErrors = [];
@@ -65,7 +67,7 @@ await check('A03: reestimar registra historial con motivo', async () => {
   await page.getByLabel('Motivo del cambio de estimación').fill('Incluye tres áreas');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.getByRole('button', { name: 'Validar catálogo con Compras' }).click();
-  const hist = page.getByRole('dialog').locator('.mini-table');
+  const hist = page.getByRole('dialog').getByRole('table', { name: 'Historial de estimaciones' }); // V1.1: ahora hay dos tablas en el modal
   await hist.waitFor();
   const t = await hist.innerText();
   if (!/5\s*→\s*13/.test(t) || !t.includes('Incluye tres áreas') || !/sin estimar\s*→\s*5|→\s*5/.test(t)) throw new Error('historial incompleto: ' + t.replace(/\s+/g, ' '));
@@ -232,6 +234,6 @@ await check('Sin errores de consola durante las pruebas', async () => {
 
 await browser.close();
 const pass = results.filter((r) => r.pass).length;
-fs.writeFileSync('docs/resultados-e2e.json', JSON.stringify({ base: BASE, fecha: new Date().toISOString(), total: results.length, pass, results }, null, 2));
+fs.writeFileSync(RESULT, JSON.stringify({ base: BASE, fecha: new Date().toISOString(), total: results.length, pass, results }, null, 2));
 console.log(`\n${pass}/${results.length} pruebas E2E pasaron`);
 process.exit(pass === results.length ? 0 : 1);

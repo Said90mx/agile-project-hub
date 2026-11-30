@@ -40,3 +40,14 @@ export function formatDate(s: string | null): string {
   const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   return `${Number(d)} ${meses[Number(m) - 1]} ${y}`;
 }
+
+/** Fecha local (AAAA-MM-DD) de un instante ISO; evita el desfase del día UTC. */
+export function isoToLocalDate(iso: string): string {
+  return toDateStr(new Date(iso));
+}
+
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${formatDate(toDateStr(d))} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}

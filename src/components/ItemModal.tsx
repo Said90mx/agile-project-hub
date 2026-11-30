@@ -1,16 +1,59 @@
 import { useState } from 'react';
 import { Field, Modal, PriorityBadge } from './ui';
 import {
-  PRIORITIES, PRIORITY_LABEL, STATUS_LABEL, STORY_POINT_SCALE, type BacklogItem, type Errors, type Priority, type Project, type Result,
+  PRIORITIES, PRIORITY_LABEL, STATUS_LABEL, STORY_POINT_SCALE,
+  type BacklogItem, type Errors, type Priority, type Project, type Result, type Sprint, type AppState,
 } from '../domain/types';
-import { createItem, toggleDod, updateItem } from '../domain/ops';
-import type { AppState } from '../domain/types';
-import { formatDate } from '../domain/dates';
+import { createItem, reviewDod, toggleDod, updateItem } from '../domain/ops';
+import { formatDate, formatDateTime } from '../domain/dates';
 
 type Act = (fn: (s: AppState) => Result, okMsg?: string) => Result;
 
-export function ItemModal({ project, item, act, onClose, onDelete }: {
-  project: Project; item: BacklogItem | null; act: Act; onClose: () => void; onDelete?: () => void;
+const FIELD_LABEL = { status: 'Estado', priority: 'Prioridad', sprint: 'Sprint' } as const;
+const show = (field: 'status' | 'priority' | 'sprint', v: string | null) =>
+  v === null ? '—' : field === 'status' ? STATUS_LABEL[v as keyof typeof STATUS_LABEL] ?? v : field === 'priority' ? PRIORITY_LABEL[v as Priority] ?? v : v;
+
+function DodReviewPanel({ project, item, act }: { project: Project; item: BacklogItem; act: Act }) {
+  const review = item.dodReview!;
+  const pending = project.dod.filter((d) => review.needsCheck.includes(d.id));
+  const [checked, setChecked] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [errors, setErrors] = useState<Errors>({});
+  const run = (outcome: 'compliant' | 'reopen') => {
+    const r = act((s) => reviewDod(s, item.id, { outcome, checkedIds: checked, note }),
+      outcome === 'compliant' ? 'Revisión de DoD registrada: la actividad sigue en Done.' : 'Actividad reabierta (To Do) tras la revisión de DoD.');
+    setErrors(r.ok ? {} : r.errors);
+  };
+  return (
+    <section className="review-panel" aria-label="Revisión de Definition of Done">
+      <h3>⚠ Revisión de DoD pendiente</h3>
+      <p className="small">La DoD cambió después de que esta actividad se terminó ({review.summary}). <strong>No se reabrió automáticamente.</strong> Confirma explícitamente cada criterio pendiente o reabre la actividad.</p>
+      {pending.length === 0 && <p className="muted small">Los criterios afectados ya no existen en la DoD vigente; puedes registrar la revisión directamente.</p>}
+      <ul className="checklist">
+        {pending.map((d) => (
+          <li key={d.id}>
+            <label>
+              <input type="checkbox" checked={checked.includes(d.id)}
+                onChange={(e) => setChecked(e.target.checked ? [...checked, d.id] : checked.filter((x) => x !== d.id))} />
+              Confirmo que se cumple: {d.text}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <Field label="Nota de la revisión *" htmlFor="rv-note" error={errors.note}>
+        <input id="rv-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Qué se verificó y con quién" />
+      </Field>
+      {errors._ && <p className="form-error" role="alert">{errors._}</p>}
+      <div className="actions start">
+        <button type="button" className="btn primary" onClick={() => run('compliant')}>Confirmar cumplimiento</button>
+        <button type="button" className="btn danger ghost" onClick={() => run('reopen')}>Reabrir actividad (a To Do)</button>
+      </div>
+    </section>
+  );
+}
+
+export function ItemModal({ project, item, sprints, act, onClose, onDelete }: {
+  project: Project; item: BacklogItem | null; sprints: Sprint[]; act: Act; onClose: () => void; onDelete?: () => void;
 }) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [description, setDescription] = useState(item?.description ?? '');
@@ -22,6 +65,8 @@ export function ItemModal({ project, item, act, onClose, onDelete }: {
 
   const sp = points === '' ? null : Number(points);
   const pointsChanged = item ? item.storyPoints !== sp : false;
+  const sprint = sprints.find((s) => s.id === item?.sprintId);
+  const isDone = item?.status === 'done';
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,8 +98,9 @@ export function ItemModal({ project, item, act, onClose, onDelete }: {
               {STORY_POINT_SCALE.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </Field>
-          <Field label="Fecha compromiso" htmlFor="it-due" error={errors.dueDate}>
-            <input id="it-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+          <Field label="Fecha compromiso" htmlFor="it-due" error={errors.dueDate}
+            hint={sprint ? `Debe estar dentro de «${sprint.name}»: ${formatDate(sprint.startDate)} → ${formatDate(sprint.endDate)}.` : undefined}>
+            <input id="it-due" type="date" value={due} min={sprint?.startDate} max={sprint?.endDate} onChange={(e) => setDue(e.target.value)} />
           </Field>
         </div>
         {pointsChanged && (
@@ -72,6 +118,7 @@ export function ItemModal({ project, item, act, onClose, onDelete }: {
 
       {item && (
         <>
+          {item.dodReview && <DodReviewPanel key={item.dodReview.since} project={project} item={item} act={act} />}
           <section className="subsection">
             <h3>Definition of Done <span className="muted">({item.dodChecked.length}/{project.dod.length})</span></h3>
             {project.dod.length === 0 ? <p className="muted">El proyecto no define criterios de DoD.</p> : (
@@ -79,7 +126,7 @@ export function ItemModal({ project, item, act, onClose, onDelete }: {
                 {project.dod.map((d) => (
                   <li key={d.id}>
                     <label>
-                      <input type="checkbox" checked={item.dodChecked.includes(d.id)}
+                      <input type="checkbox" checked={item.dodChecked.includes(d.id)} disabled={isDone}
                         onChange={() => act((s) => toggleDod(s, item.id, d.id))} />
                       {d.text}
                     </label>
@@ -87,19 +134,59 @@ export function ItemModal({ project, item, act, onClose, onDelete }: {
                 ))}
               </ul>
             )}
+            {isDone && <p className="muted small">La actividad está en Done: los criterios no se editan aquí. Si la DoD cambia, se pedirá una revisión explícita.</p>}
             <p className="muted small">Estado actual: <strong>{STATUS_LABEL[item.status]}</strong> · <PriorityBadge p={item.priority} /></p>
           </section>
+
+          <section className="subsection">
+            <h3>Evidencia de DoD al cierre y revisiones</h3>
+            {item.dodEvidence.length === 0 ? <p className="muted">Sin evidencia registrada{isDone ? ' (cerrada antes de la V1.1 o es un dato de demostración).' : '.'}</p> : (
+              <ul className="evidence">
+                {item.dodEvidence.map((ev, k) => (
+                  <li key={k}>
+                    <details>
+                      <summary>{{ closed: 'Cierre', 'review-compliant': 'Revisión: cumple', 'review-reopened': 'Revisión: reabierta' }[ev.kind]} · {formatDateTime(ev.at)}</summary>
+                      <p className="small">{ev.note}</p>
+                      <ul className="checklist small">
+                        {ev.criteria.map((c) => <li key={c.id}>{c.checked ? '☑' : '☐'} {c.text}</li>)}
+                        {ev.criteria.length === 0 && <li className="muted">El proyecto no tenía criterios.</li>}
+                      </ul>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <section className="subsection">
             <h3>Historial de estimaciones</h3>
             {item.pointsHistory.length === 0 ? <p className="muted">Sin estimaciones registradas.</p> : (
-              <table className="mini-table">
+              <table className="mini-table" aria-label="Historial de estimaciones">
                 <thead><tr><th>Fecha</th><th>Cambio</th><th>Motivo</th></tr></thead>
                 <tbody>
                   {[...item.pointsHistory].reverse().map((h, k) => (
                     <tr key={k}>
-                      <td>{formatDate(h.at.slice(0, 10))}</td>
+                      <td>{formatDateTime(h.at)}</td>
                       <td>{h.from ?? 'sin estimar'} → <strong>{h.to ?? 'sin estimar'}</strong></td>
                       <td>{h.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          <section className="subsection">
+            <h3>Historial de cambios</h3>
+            {item.history.length === 0 ? <p className="muted">Sin cambios registrados (la actividad es anterior a la V1.1 o es un dato de demostración; los nuevos cambios sí se registran).</p> : (
+              <table className="mini-table" aria-label="Historial de cambios">
+                <thead><tr><th>Fecha</th><th>Campo</th><th>Cambio</th></tr></thead>
+                <tbody>
+                  {[...item.history].reverse().map((h, k) => (
+                    <tr key={k}>
+                      <td>{formatDateTime(h.at)}</td>
+                      <td>{FIELD_LABEL[h.field]}</td>
+                      <td>{h.field === 'sprint' ? h.note : <>{show(h.field, h.from)} → <strong>{show(h.field, h.to)}</strong>{h.note ? <span className="muted small"> · {h.note}</span> : null}</>}</td>
                     </tr>
                   ))}
                 </tbody>

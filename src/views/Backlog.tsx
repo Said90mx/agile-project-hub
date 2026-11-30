@@ -54,7 +54,7 @@ export function Backlog({ items, sprints, today, act, openItem, newItem }: {
                 return (
                   <tr key={i.id} className={i.priority === 'wont' ? 'dim' : ''}>
                     <td data-label="Prioridad"><PriorityBadge p={i.priority} /></td>
-                    <td data-label="Actividad"><button className="link" onClick={() => openItem(i.id)}>{i.title}</button></td>
+                    <td data-label="Actividad"><button className="link" onClick={() => openItem(i.id)}>{i.title}</button>{i.dodReview && <span className="badge review" title="La DoD cambió tras cerrarla">Revisar DoD</span>}</td>
                     <td data-label="SP">{i.storyPoints ?? <span className="muted">—</span>}</td>
                     <td data-label="Estado"><span className={'status st-' + i.status}>{STATUS_LABEL[i.status]}</span></td>
                     <td data-label="Sprint">
