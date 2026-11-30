@@ -1,0 +1,26 @@
+{
+  "name": "agile-project-hub",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Agile Project Hub - gestión ágil de proyectos (Scrum + Kanban), aplicación web estática con datos de demostración ficticios",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}
